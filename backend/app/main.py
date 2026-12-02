@@ -1,7 +1,11 @@
-from fastapi import FastAPI
+import logging
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+
 from app.config import settings
-from app.database import engine, Base
+from app.database import engine, Base, SessionLocal
 import app.models.models  # Ensure all model tables are registered in Base.metadata
 from app.routers import (
     auth, users, workspaces, projects, tasks, comments,
@@ -9,12 +13,14 @@ from app.routers import (
     team_formation, decisions, simulator, reports, onboarding, ws
 )
 
-# Create and sync database tables
+logger = logging.getLogger("teamflow.app")
+
+# Create and sync database tables cleanly on SQLite or PostgreSQL
 Base.metadata.create_all(bind=engine)
 
 
 def sync_sqlite_schema():
-    if not settings.DATABASE_URL.startswith("sqlite"):
+    if not settings.normalized_database_url.startswith("sqlite"):
         return
 
     with engine.connect() as conn:
@@ -96,22 +102,54 @@ def sync_sqlite_schema():
 
 sync_sqlite_schema()
 
+if settings.is_production and "change-in-prod" in settings.SECRET_KEY:
+    logger.warning("SECURITY WARNING: Default SECRET_KEY detected in production environment. Set a strong random SECRET_KEY!")
+
+docs_enabled = (not settings.is_production) or settings.DEBUG or settings.ENABLE_API_DOCS
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Collaborative Project Management and Team Communication Platform with Interactive Onboarding & AI Innovations",
     version="2.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if docs_enabled else None,
+    redoc_url="/redoc" if docs_enabled else None,
+    openapi_url="/openapi.json" if docs_enabled else None,
 )
 
-# Configure CORS
+# Explicit CORS origins (never unrestricted wildcard with credentials)
+allowed_origins = settings.get_allowed_origins()
+if not allowed_origins:
+    allowed_origins = ["http://127.0.0.1:5173", "http://localhost:5173"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if settings.is_production:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.error("Unhandled error on %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "An internal server error occurred. Please try again later."},
+    )
+
 
 # Include Routers
 api_v1 = settings.API_V1_STR
@@ -140,10 +178,19 @@ def root():
         "tagline": "Plan Smarter. Collaborate Better. Deliver Together.",
         "status": "healthy",
         "version": "2.0.0",
-        "docs": "/docs"
     }
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        return {"status": "ok", "database": "connected", "environment": settings.ENVIRONMENT}
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "degraded", "database": "unavailable"},
+        )
+    finally:
+        db.close()

@@ -127,7 +127,9 @@ def _frontend_oauth_callback_redirect(error_code: Optional[str] = None, code: Op
 
 
 @router.post("/register", response_model=TokenResponse)
-def register(user_in: UserCreate, db: Session = Depends(get_db)):
+def register(user_in: UserCreate, request: Request = None, db: Session = Depends(get_db)):
+    if request and request.client:
+        auth_rate_limiter.check_limit(f"register:ip:{request.client.host}", max_requests=20, window_seconds=900)
     normalized_email = user_in.email.strip().lower()
     if db.query(User).filter(func.lower(User.email) == normalized_email).first():
         raise HTTPException(status_code=400, detail="A user with this email already exists.")
@@ -162,7 +164,13 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    request: Request = None,
+    db: Session = Depends(get_db),
+):
+    if request and request.client:
+        auth_rate_limiter.check_limit(f"login:ip:{request.client.host}", max_requests=30, window_seconds=300)
     identifier = form_data.username.strip()
     user = db.query(User).filter(
         (func.lower(User.email) == identifier.lower()) | (User.username == identifier)
@@ -185,7 +193,9 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
 
 @router.post("/login/json", response_model=TokenResponse)
-def login_json(creds: UserLogin, db: Session = Depends(get_db)):
+def login_json(creds: UserLogin, request: Request = None, db: Session = Depends(get_db)):
+    if request and request.client:
+        auth_rate_limiter.check_limit(f"login:ip:{request.client.host}", max_requests=30, window_seconds=300)
     identifier = creds.email.strip()
     user = db.query(User).filter(
         (func.lower(User.email) == identifier.lower()) | (User.username == identifier)

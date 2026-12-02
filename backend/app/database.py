@@ -3,21 +3,32 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from app.config import settings
 
-# Engine configuration: support both SQLite and PostgreSQL seamlessly
+db_url = settings.normalized_database_url
+
+# Engine configuration: supports SQLite locally and managed PostgreSQL (Supabase / Render) in production
 connect_args = {}
-if settings.DATABASE_URL.startswith("sqlite"):
+engine_kwargs = {
+    "echo": False,
+    "pool_pre_ping": True,
+}
+
+if db_url.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
+else:
+    engine_kwargs["pool_recycle"] = 300
+    engine_kwargs["pool_size"] = 5
+    engine_kwargs["max_overflow"] = 10
 
 engine = create_engine(
-    settings.DATABASE_URL,
+    db_url,
     connect_args=connect_args,
-    echo=False,
-    pool_pre_ping=True,
+    **engine_kwargs,
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
+
 
 def get_db():
     db = SessionLocal()
@@ -25,4 +36,3 @@ def get_db():
         yield db
     finally:
         db.close()
-

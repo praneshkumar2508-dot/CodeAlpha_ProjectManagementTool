@@ -460,9 +460,16 @@ async def upload_resume_candidate(
     """
     Uploads and parses a PDF or text resume into an authorized ExternalCandidate record.
     """
+    filename = (file.filename or "").lower()
+    allowed_exts = (".pdf", ".txt", ".md")
+    if not any(filename.endswith(ext) for ext in allowed_exts):
+        raise HTTPException(status_code=400, detail="Unsupported file type. Upload a .pdf, .txt, or .md resume.")
+
     content = await file.read()
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Resume file size must be less than 10MB.")
+    if filename.endswith(".pdf") and not content.lstrip().startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="Invalid PDF file header.")
 
     parsed = parse_resume_content(file.filename, content)
 

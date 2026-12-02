@@ -214,39 +214,41 @@ export const Login: React.FC = () => {
       {/* Google SSO Button */}
       <SocialAuthButton label="Continue with Google" />
 
-      {/* Quick Role Login for Fast Evaluation */}
-      <div className="mt-6 pt-5 border-t border-zinc-100">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-zinc-400" />
-            Quick Role Switcher
-          </span>
-          <span className="text-[10px] text-zinc-400">password123</span>
+      {/* Quick Role Login for Local Development / Explicit Demo Mode Only */}
+      {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true') && (
+        <div className="mt-6 pt-5 border-t border-zinc-100">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider flex items-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5 text-zinc-400" />
+              Quick Role Switcher
+            </span>
+            <span className="text-[10px] text-zinc-400">password123</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => handleSelectDemo('admin@teamflow.ai')}
+              className="py-1.5 px-2 text-xs font-medium text-zinc-700 bg-zinc-50 hover:bg-zinc-100 hover:text-zinc-900 rounded-md border border-zinc-200/80 transition-colors text-center"
+            >
+              Admin
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectDemo('manager@teamflow.ai')}
+              className="py-1.5 px-2 text-xs font-medium text-zinc-700 bg-zinc-50 hover:bg-zinc-100 hover:text-zinc-900 rounded-md border border-zinc-200/80 transition-colors text-center"
+            >
+              Manager
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectDemo('frontend@teamflow.ai')}
+              className="py-1.5 px-2 text-xs font-medium text-zinc-700 bg-zinc-50 hover:bg-zinc-100 hover:text-zinc-900 rounded-md border border-zinc-200/80 transition-colors text-center"
+            >
+              Member
+            </button>
+          </div>
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() => handleSelectDemo('admin@teamflow.ai')}
-            className="py-1.5 px-2 text-xs font-medium text-zinc-700 bg-zinc-50 hover:bg-zinc-100 hover:text-zinc-900 rounded-md border border-zinc-200/80 transition-colors text-center"
-          >
-            Admin
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSelectDemo('manager@teamflow.ai')}
-            className="py-1.5 px-2 text-xs font-medium text-zinc-700 bg-zinc-50 hover:bg-zinc-100 hover:text-zinc-900 rounded-md border border-zinc-200/80 transition-colors text-center"
-          >
-            Manager
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSelectDemo('frontend@teamflow.ai')}
-            className="py-1.5 px-2 text-xs font-medium text-zinc-700 bg-zinc-50 hover:bg-zinc-100 hover:text-zinc-900 rounded-md border border-zinc-200/80 transition-colors text-center"
-          >
-            Member
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Footer Navigation Link */}
       <div className="mt-6 text-center text-xs text-zinc-500">

@@ -10,7 +10,9 @@ from app.schemas.schemas import (
     TaskCreate, TaskOut, TaskUpdate, TaskDependencyCreate, TaskDependencyOut
 )
 from app.dependencies import get_current_user
-from app.security.permissions import can_edit_task, SystemRole
+from app.security.permissions import (
+    can_edit_task, assert_project_access, get_accessible_project_ids, SystemRole
+)
 from app.algorithms.scheduling import detect_cycle
 from app.websocket.manager import ws_manager
 
@@ -29,9 +31,13 @@ def get_tasks(
     query = db.query(Task)
     if project_id:
         proj = db.query(Project).filter(Project.id == project_id).first()
-        if proj and (proj.is_sandbox or proj.is_practice) and proj.created_by_id != current_user.id and proj.manager_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Unauthorized access to sandbox project tasks")
+        assert_project_access(proj, current_user, db)
         query = query.filter(Task.project_id == project_id)
+    else:
+        allowed_pids = get_accessible_project_ids(current_user, db)
+        if not allowed_pids:
+            return []
+        query = query.filter(Task.project_id.in_(allowed_pids))
     if status:
         query = query.filter(Task.status == status)
     if priority:
@@ -68,6 +74,7 @@ def get_task(
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    assert_project_access(task.project, current_user, db)
     return task
 
 @router.post("", response_model=TaskOut)
@@ -165,6 +172,7 @@ async def update_task(
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    assert_project_access(task.project, current_user, db)
 
     old_assignee_id = task.assignee_id
     old_status = task.status
@@ -238,6 +246,7 @@ async def move_task(
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    assert_project_access(task.project, current_user, db)
 
     old_status = task.status
     task.status = status
@@ -289,6 +298,7 @@ def delete_task(
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    assert_project_access(task.project, current_user, db)
 
     project = task.project
     if current_user.role != SystemRole.ADMIN and project.manager_id != current_user.id and task.creator_id != current_user.id:
@@ -315,6 +325,7 @@ def add_task_dependency(
 
     if task.project_id != prereq.project_id:
         raise HTTPException(status_code=400, detail="Dependencies must be within the same project")
+    assert_project_access(task.project, current_user, db)
 
     # Cycle Detection check
     existing_deps = db.query(TaskDependency).join(Task, TaskDependency.task_id == Task.id).filter(
@@ -351,6 +362,8 @@ def delete_task_dependency(
     dep = db.query(TaskDependency).filter(TaskDependency.id == dependency_id).first()
     if not dep:
         raise HTTPException(status_code=404, detail="Dependency link not found")
+    if dep.task:
+        assert_project_access(dep.task.project, current_user, db)
 
     db.delete(dep)
     db.commit()

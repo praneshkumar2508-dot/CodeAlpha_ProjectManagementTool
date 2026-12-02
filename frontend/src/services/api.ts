@@ -1,6 +1,18 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
+function resolveApiBaseUrl(): string {
+  const raw = (import.meta.env.VITE_API_URL || '').trim();
+  if (!raw) {
+    return '/api/v1';
+  }
+  const normalized = raw.replace(/\/+$/, '');
+  if (normalized.endsWith('/api/v1')) {
+    return normalized;
+  }
+  return `${normalized}/api/v1`;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -38,4 +50,3 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
-

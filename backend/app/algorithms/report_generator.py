@@ -501,6 +501,15 @@ def generate_report_csv(
     return "\n".join(csv_lines)
 
 
+def _format_inline_markdown_safe(text: str) -> str:
+    import html as _html
+    import re as _re
+    escaped = _html.escape(text or "")
+    escaped = _re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
+    escaped = _re.sub(r"`(.+?)`", r"<code>\1</code>", escaped)
+    return escaped.replace("[x]", "☑").replace("[ ]", "☐")
+
+
 def generate_printable_html_report(
     title: str,
     project_name: str,
@@ -509,7 +518,10 @@ def generate_printable_html_report(
 ) -> str:
     """
     Renders a Vercel-inspired, high-resolution printable HTML/PDF document with CSS print styling.
+    Escapes raw HTML entities to prevent stored XSS in rendered reports.
     """
+    import html as _html
+    safe_title = _html.escape(title or "Report")
     html_lines = []
     in_table = False
     in_ul = False
@@ -526,7 +538,7 @@ def generate_printable_html_report(
                 continue
             cells = [c.strip() for c in line.split("|")[1:-1]]
             tag = "th" if any(k in line for k in ("Core Metric", "Operative", "Priority Tier", "Status Category", "Task Key", "Required Skill")) else "td"
-            row_html = "".join(f"<{tag}>{c.replace('**', '<strong>').replace('**', '</strong>').replace('`', '<code>').replace('`', '</code>')}</{tag}>" for c in cells)
+            row_html = "".join(f"<{tag}>{_format_inline_markdown_safe(c)}</{tag}>" for c in cells)
             html_lines.append(f"<tr>{row_html}</tr>")
             continue
         elif in_table:
@@ -538,7 +550,7 @@ def generate_printable_html_report(
             if not in_ul:
                 in_ul = True
                 html_lines.append("<ul>")
-            content = line[2:].replace("**", "<strong>").replace("**", "</strong>").replace("`", "<code>").replace("`", "</code>").replace("[x]", "☑").replace("[ ]", "☐")
+            content = _format_inline_markdown_safe(line[2:])
             html_lines.append(f"<li>{content}</li>")
             continue
         elif in_ul:
@@ -547,15 +559,15 @@ def generate_printable_html_report(
 
         # Handle headings
         if line.startswith("# "):
-            html_lines.append(f'<h1 class="report-title">{line[2:]}</h1>')
+            html_lines.append(f'<h1 class="report-title">{_format_inline_markdown_safe(line[2:])}</h1>')
         elif line.startswith("## "):
-            html_lines.append(f'<h2 class="section-title">{line[3:]}</h2>')
+            html_lines.append(f'<h2 class="section-title">{_format_inline_markdown_safe(line[3:])}</h2>')
         elif line.startswith("### "):
-            html_lines.append(f'<h3 class="subsection-title">{line[4:]}</h3>')
+            html_lines.append(f'<h3 class="subsection-title">{_format_inline_markdown_safe(line[4:])}</h3>')
         elif line == "---":
             html_lines.append('<hr class="divider"/>')
         elif line:
-            content = line.replace("**", "<strong>").replace("**", "</strong>").replace("`", "<code>").replace("`", "</code>")
+            content = _format_inline_markdown_safe(line)
             html_lines.append(f'<p class="prose">{content}</p>')
 
     if in_table:
@@ -570,7 +582,7 @@ def generate_printable_html_report(
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>{title} – TEAM FLOW AI</title>
+<title>{safe_title} – TEAM FLOW AI</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
   

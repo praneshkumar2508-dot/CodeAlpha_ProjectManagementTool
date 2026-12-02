@@ -5,6 +5,7 @@ from app.database import get_db
 from app.models.models import Workspace, WorkspaceMember, User
 from app.schemas.schemas import WorkspaceCreate, WorkspaceOut, WorkspaceMemberOut
 from app.dependencies import get_current_user, require_admin
+from app.security.permissions import assert_workspace_access
 
 router = APIRouter(prefix="/workspaces", tags=["Workspaces"])
 
@@ -60,5 +61,7 @@ def get_workspace_members(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    ws = db.query(Workspace).filter(Workspace.id == workspace_id).first()
+    assert_workspace_access(ws, current_user, db)
     return db.query(WorkspaceMember).filter(WorkspaceMember.workspace_id == workspace_id).all()
 

@@ -18,10 +18,16 @@ def get_dashboard_metrics(
 ):
     # 1. Projects stats
     if current_user.role == SystemRole.ADMIN:
-        total_projects = db.query(Project).filter(Project.status != "ARCHIVED").count()
-        active_projects = db.query(Project).filter(Project.status == "ACTIVE").count()
-        completed_projects = db.query(Project).filter(Project.status == "COMPLETED").count()
-        p_ids = [p.id for p in db.query(Project.id).filter(Project.status != "ARCHIVED").all()]
+        admin_projects = db.query(Project).filter(
+            Project.status != "ARCHIVED",
+            (Project.is_sandbox == False)
+            | (Project.created_by_id == current_user.id)
+            | (Project.manager_id == current_user.id)
+        ).all()
+        total_projects = len(admin_projects)
+        active_projects = len([p for p in admin_projects if p.status == "ACTIVE"])
+        completed_projects = len([p for p in admin_projects if p.status == "COMPLETED"])
+        p_ids = [p.id for p in admin_projects]
     else:
         member_pids = [
             m.project_id for m in db.query(ProjectMember.project_id).filter(
@@ -78,8 +84,11 @@ def get_dashboard_metrics(
         "BLOCKED": tasks_query.filter(Task.status == "BLOCKED").count(),
     }
 
-    # 5. Team Workload chart data
-    all_users = db.query(User).filter(User.is_active == True).limit(8).all()
+    # 5. Team Workload chart data (exclude synthetic sandbox users)
+    all_users = db.query(User).filter(
+        User.is_active == True,
+        User.is_sandbox == False,
+    ).limit(8).all()
     workload_data = []
     for u in all_users:
         u_skill = db.query(UserSkill).filter(UserSkill.user_id == u.id).first()

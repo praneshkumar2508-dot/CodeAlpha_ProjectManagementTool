@@ -1,5 +1,22 @@
 type WebSocketCallback = (data: any) => void;
 
+function resolveWebSocketBaseUrl(): string {
+  const explicitWs = (import.meta.env.VITE_WS_URL || '').trim().replace(/\/+$/, '');
+  if (explicitWs) {
+    return explicitWs;
+  }
+
+  const rawApi = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+  if (rawApi && /^https?:\/\//i.test(rawApi)) {
+    const withoutApiPrefix = rawApi.replace(/\/api\/v1$/i, '');
+    return withoutApiPrefix.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
+  }
+
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const host = window.location.port === '5173' ? '127.0.0.1:8000' : window.location.host;
+  return `${protocol}//${host}`;
+}
+
 class WebSocketClient {
   private socket: WebSocket | null = null;
   private userId: number | null = null;
@@ -12,14 +29,17 @@ class WebSocketClient {
       return;
     }
 
+    const token = localStorage.getItem('teamflow_token');
+    if (!token) {
+      return;
+    }
+
     this.userId = userId;
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = window.location.port === '5173' ? '127.0.0.1:8000' : window.location.host;
-    const wsUrl = `${protocol}//${host}/ws/${userId}`;
+    const baseUrl = resolveWebSocketBaseUrl();
+    const wsUrl = `${baseUrl}/ws/${userId}?token=${encodeURIComponent(token)}`;
     this.socket = new WebSocket(wsUrl);
 
     this.socket.onopen = () => {
-      console.log('🟢 WebSocket connected to TeamFlow AI real-time server');
       if (this.currentProjectId) {
         this.joinProject(this.currentProjectId);
       }
@@ -35,16 +55,14 @@ class WebSocketClient {
     };
 
     this.socket.onclose = () => {
-      console.log('🟡 WebSocket disconnected, attempting reconnect...');
       this.reconnectTimeout = setTimeout(() => {
-        if (this.userId) {
+        if (this.userId && localStorage.getItem('teamflow_token')) {
           this.connect(this.userId);
         }
       }, 3000);
     };
 
-    this.socket.onerror = (err) => {
-      console.error('WebSocket error:', err);
+    this.socket.onerror = () => {
       this.socket?.close();
     };
   }
@@ -52,19 +70,23 @@ class WebSocketClient {
   joinProject(projectId: number) {
     this.currentProjectId = projectId;
     if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify({
-        action: 'join_project',
-        project_id: projectId
-      }));
+      this.socket.send(
+        JSON.stringify({
+          action: 'join_project',
+          project_id: projectId,
+        })
+      );
     }
   }
 
   leaveProject(projectId: number) {
     if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify({
-        action: 'leave_project',
-        project_id: projectId
-      }));
+      this.socket.send(
+        JSON.stringify({
+          action: 'leave_project',
+          project_id: projectId,
+        })
+      );
     }
     if (this.currentProjectId === projectId) {
       this.currentProjectId = null;
@@ -85,4 +107,3 @@ class WebSocketClient {
 }
 
 export const wsClient = new WebSocketClient();
-

@@ -11,6 +11,7 @@ from app.models.models import (
 )
 from app.schemas.schemas import ReportGenerateRequest, ReportOut
 from app.dependencies import get_current_user
+from app.security.permissions import assert_project_access
 from app.algorithms.report_generator import (
     generate_project_report, generate_report_csv, generate_printable_html_report
 )
@@ -33,8 +34,7 @@ def preview_report(
     - PROJECT_PROGRESS
     """
     project = db.query(Project).filter(Project.id == req.project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    assert_project_access(project, current_user, db)
 
     tasks = db.query(Task).filter(Task.project_id == project.id).all()
     members = db.query(ProjectMember).filter(ProjectMember.project_id == project.id).all()
@@ -173,6 +173,9 @@ def get_report_history(
     """
     Lists past generated intelligence reports for a project.
     """
+    project = db.query(Project).filter(Project.id == project_id).first()
+    assert_project_access(project, current_user, db)
+
     reports = db.query(GeneratedReport).filter(
         GeneratedReport.project_id == project_id
     ).order_by(GeneratedReport.created_at.desc()).all()
@@ -217,6 +220,7 @@ def download_report(
         raise HTTPException(status_code=404, detail="Report not found")
 
     project = db.query(Project).filter(Project.id == report.project_id).first()
+    assert_project_access(project, current_user, db)
     project_name = project.name if project else "Project"
 
     snapshot = {}

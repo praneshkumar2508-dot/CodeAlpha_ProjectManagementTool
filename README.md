@@ -346,6 +346,23 @@ npm run build
 
 ---
 
+## Production Deployment (Vercel + Render + Supabase)
+
+- **Live Deployment URL (Placeholder):** `https://<your-teamflow-app>.vercel.app` *(update once deployed)*
+- **Production Architecture:**
+  - **Frontend:** Vercel (`frontend/` root directory, `frontend/vercel.json` SPA routing + security headers, `VITE_API_URL` / derived `wss://` WebSockets)
+  - **Backend:** Render Web Service (`backend/` root directory, `render.yaml`, bound to `0.0.0.0:$PORT`, `/health` DB readiness check)
+  - **Database:** Managed PostgreSQL via Supabase (`DATABASE_URL` with `?sslmode=require`, `psycopg2-binary`)
+- Follow the complete step-by-step deployment checklist in [DEPLOYMENT.md](DEPLOYMENT.md).
+
+### Production Security Notes
+
+- Always set `ENVIRONMENT=production`, `DEBUG=false`, `ENABLE_API_DOCS=false`, and a strong random `SECRET_KEY` on Render.
+- Configure explicit `CORS_ORIGINS` and `FRONTEND_URL` matching your Vercel domain (wildcard `*` origins are disallowed).
+- All private credentials (PostgreSQL URI, Google OAuth secret, SMTP password, AI keys) live strictly in backend/Render environment variables and are never exposed in frontend code or `.env.example`.
+
+---
+
 ## Internship Project Information
 
 - **Project Name:** TeamFlow AI

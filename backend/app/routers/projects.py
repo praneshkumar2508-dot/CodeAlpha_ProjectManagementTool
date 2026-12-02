@@ -10,7 +10,9 @@ from app.schemas.schemas import (
     ProjectCreate, ProjectOut, ProjectUpdate, ProjectMemberAdd, ProjectMemberOut
 )
 from app.dependencies import get_current_user
-from app.security.permissions import can_manage_project, SystemRole, ProjectRole
+from app.security.permissions import (
+    can_manage_project, assert_project_access, SystemRole, ProjectRole
+)
 from app.websocket.manager import ws_manager
 
 router = APIRouter(prefix="/projects", tags=["Projects"])
@@ -150,10 +152,7 @@ def get_project(
     current_user: User = Depends(get_current_user)
 ):
     project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    if (project.is_sandbox or project.is_practice) and project.created_by_id != current_user.id and project.manager_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Unauthorized access to isolated sandbox project")
+    assert_project_access(project, current_user, db)
 
     project.task_count = db.query(Task).filter(Task.project_id == project.id).count()
     project.completed_task_count = db.query(Task).filter(
@@ -262,6 +261,8 @@ def get_project_members(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    assert_project_access(project, current_user, db)
     return db.query(ProjectMember).filter(ProjectMember.project_id == project_id).all()
 
 @router.post("/{project_id}/members", response_model=ProjectMemberOut)
