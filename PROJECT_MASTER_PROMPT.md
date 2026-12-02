@@ -860,7 +860,7 @@ PHASE 9:
 - GitHub readiness.
 
 ==================================================
-20. IMPORTANT ANTIGRAVITY EXECUTION RULES
+20. IMPORTANT EXECUTION RULES
 ==================================================
 
 1. First inspect the existing workspace.
