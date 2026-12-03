@@ -59,6 +59,8 @@ def test_forgot_password_requires_smtp_and_never_fakes_success(db_session, monke
     auth_rate_limiter.reset()
     user, email, _ = _create_test_user(db_session, "nosmtp")
 
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "")
+    monkeypatch.setattr(settings, "RESEND_API_KEY", "")
     monkeypatch.setattr(settings, "SMTP_HOST", "")
     monkeypatch.setattr(settings, "SMTP_USER", "")
     monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
@@ -392,3 +394,45 @@ def test_email_service_builds_mime_and_strips_gmail_app_password_spaces(monkeypa
     assert sent_data["password"] == "abcdefghijklmnop"
     assert sent_data["to"] == "target@teamflow.ai"
     assert "http://127.0.0.1:5173/reset-password?token=secure_tok_123" in sent_data["plain_body"]
+
+
+def test_email_service_uses_https_brevo_api_when_configured(monkeypatch):
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "xkeysib-test-123")
+    monkeypatch.setattr(settings, "RESEND_API_KEY", "")
+    monkeypatch.setattr(settings, "SMTP_FROM_EMAIL", "sender@teamflow.ai")
+    monkeypatch.setattr(settings, "SMTP_FROM_NAME", "TeamFlow AI")
+
+    captured = {}
+
+    class FakeResp:
+        status_code = 201
+
+    class FakeClient:
+        def __init__(self, timeout=15.0):
+            captured["timeout"] = timeout
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def post(self, url, headers=None, json=None):
+            captured["url"] = url
+            captured["headers"] = headers
+            captured["json"] = json
+            return FakeResp()
+
+    with patch("app.services.email_service.httpx.Client", FakeClient):
+        send_password_reset_email(
+            to_email="user@teamflow.ai",
+            full_name="Alex",
+            reset_url="https://code-alpha-project-management-tool-delta.vercel.app/reset-password?token=abc",
+            expires_minutes=30,
+        )
+
+    assert captured["url"] == "https://api.brevo.com/v3/smtp/email"
+    assert captured["headers"]["api-key"] == "xkeysib-test-123"
+    assert captured["json"]["sender"]["email"] == "sender@teamflow.ai"
+    assert captured["json"]["to"] == [{"email": "user@teamflow.ai"}]
+    assert "https://code-alpha-project-management-tool-delta.vercel.app/reset-password?token=abc" in captured["json"]["textContent"]

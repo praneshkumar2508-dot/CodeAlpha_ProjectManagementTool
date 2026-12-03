@@ -49,6 +49,10 @@ services:
         value: "true"
       - key: SMTP_USE_SSL
         value: "false"
+      - key: BREVO_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
       - key: AI_PROVIDER
         value: mock
       - key: AI_API_KEY

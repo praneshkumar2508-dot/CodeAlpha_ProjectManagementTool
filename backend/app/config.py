@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://127.0.0.1:5173"
     PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = 30
 
-    # Transactional Email (SMTP)
+    # Transactional Email (SMTP for local/non-blocked hosts; HTTPS API keys for Render Free tier)
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
     SMTP_USE_SSL: bool = False
     SMTP_TIMEOUT_SECONDS: int = 15
+    BREVO_API_KEY: str = ""
+    RESEND_API_KEY: str = ""
 
     # Google OAuth 2.0 / OIDC (Backend-verified Authorization Code + PKCE)
     GOOGLE_CLIENT_ID: str = ""

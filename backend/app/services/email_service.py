@@ -6,6 +6,8 @@ import smtplib
 import ssl
 from typing import Optional
 
+import httpx
+
 from app.config import settings
 
 logger = logging.getLogger("teamflow.email")
@@ -19,6 +21,14 @@ class EmailDeliveryError(RuntimeError):
     """Raised when an external SMTP server rejects or fails to deliver an email."""
 
 
+def is_brevo_configured() -> bool:
+    return bool(settings.BREVO_API_KEY.strip() and settings.SMTP_FROM_EMAIL.strip())
+
+
+def is_resend_configured() -> bool:
+    return bool(settings.RESEND_API_KEY.strip() and settings.SMTP_FROM_EMAIL.strip())
+
+
 def is_smtp_configured() -> bool:
     return all([
         bool(settings.SMTP_HOST.strip()),
@@ -29,6 +39,90 @@ def is_smtp_configured() -> bool:
     ])
 
 
+def is_email_delivery_configured() -> bool:
+    return is_brevo_configured() or is_resend_configured() or is_smtp_configured()
+
+
+def _post_https_email(
+    provider_name: str,
+    url: str,
+    headers: dict,
+    payload: dict,
+    timeout: int,
+) -> None:
+    try:
+        with httpx.Client(timeout=float(timeout)) as client:
+            resp = client.post(url, headers=headers, json=payload)
+    except httpx.HTTPError as exc:
+        logger.error("%s email delivery network error: %s", provider_name, type(exc).__name__)
+        raise EmailDeliveryError("Failed to contact email delivery provider.") from exc
+
+    if resp.status_code not in (200, 201, 202):
+        logger.error("%s email API rejected delivery with status=%s", provider_name, resp.status_code)
+        raise EmailDeliveryError("Email provider rejected the delivery request.")
+
+
+def _send_email_brevo(
+    to_email: str,
+    subject: str,
+    text_body: str,
+    html_body: Optional[str],
+    timeout: int,
+) -> None:
+    payload = {
+        "sender": {
+            "name": settings.SMTP_FROM_NAME.strip() or "TeamFlow AI",
+            "email": settings.SMTP_FROM_EMAIL.strip(),
+        },
+        "to": [{"email": to_email}],
+        "subject": subject,
+        "textContent": text_body,
+    }
+    if html_body:
+        payload["htmlContent"] = html_body
+
+    _post_https_email(
+        provider_name="Brevo",
+        url="https://api.brevo.com/v3/smtp/email",
+        headers={
+            "api-key": settings.BREVO_API_KEY.strip(),
+            "accept": "application/json",
+            "content-type": "application/json",
+        },
+        payload=payload,
+        timeout=timeout,
+    )
+
+
+def _send_email_resend(
+    to_email: str,
+    subject: str,
+    text_body: str,
+    html_body: Optional[str],
+    timeout: int,
+) -> None:
+    from_addr = formataddr((settings.SMTP_FROM_NAME.strip() or "TeamFlow AI", settings.SMTP_FROM_EMAIL.strip()))
+    payload = {
+        "from": from_addr,
+        "to": [to_email],
+        "subject": subject,
+        "text": text_body,
+    }
+    if html_body:
+        payload["html"] = html_body
+
+    _post_https_email(
+        provider_name="Resend",
+        url="https://api.resend.com/emails",
+        headers={
+            "Authorization": f"Bearer {settings.RESEND_API_KEY.strip()}",
+            "content-type": "application/json",
+        },
+        payload=payload,
+        timeout=timeout,
+    )
+
+
 def send_email_smtp(
     to_email: str,
     subject: str,
@@ -36,12 +130,22 @@ def send_email_smtp(
     html_body: Optional[str] = None,
 ) -> None:
     """
-    Delivers an email through a configured SMTP/TLS provider.
-    Never logs credentials or sensitive token URLs.
+    Delivers an email via HTTPS API (Brevo/Resend when configured, e.g. on hosts blocking SMTP ports)
+    or through the configured SMTP/TLS provider. Never logs credentials or sensitive token URLs.
     """
+    timeout = settings.SMTP_TIMEOUT_SECONDS or 15
+
+    if is_brevo_configured():
+        _send_email_brevo(to_email, subject, text_body, html_body, timeout)
+        return
+
+    if is_resend_configured():
+        _send_email_resend(to_email, subject, text_body, html_body, timeout)
+        return
+
     if not is_smtp_configured():
         raise EmailConfigurationError(
-            "SMTP email delivery is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, and SMTP_FROM_EMAIL in .env."
+            "Email delivery service is not configured. Set BREVO_API_KEY/RESEND_API_KEY or SMTP settings."
         )
 
     msg = EmailMessage()
@@ -53,7 +157,6 @@ def send_email_smtp(
         msg.add_alternative(html_body, subtype="html")
 
     context = ssl.create_default_context()
-    timeout = settings.SMTP_TIMEOUT_SECONDS or 15
     host = settings.SMTP_HOST.strip()
     port = int(settings.SMTP_PORT)
     user = settings.SMTP_USER.strip()

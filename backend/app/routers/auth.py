@@ -43,7 +43,7 @@ from app.security.rate_limit import auth_rate_limiter
 from app.services.email_service import (
     EmailConfigurationError,
     EmailDeliveryError,
-    is_smtp_configured,
+    is_email_delivery_configured,
     send_password_reset_email,
 )
 from app.services.google_oauth_service import (
@@ -234,10 +234,10 @@ def forgot_password(
     auth_rate_limiter.check_limit(f"forgot:ip:{client_ip}", max_requests=10, window_seconds=900)
     auth_rate_limiter.check_limit(f"forgot:email:{normalized_email}", max_requests=5, window_seconds=900)
 
-    if not is_smtp_configured():
+    if not is_email_delivery_configured():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Email delivery service is not configured. Please configure SMTP settings in backend .env.",
+            detail="Email delivery service is not configured. Please configure SMTP settings or an HTTPS email API key.",
         )
 
     user = db.query(User).filter(
